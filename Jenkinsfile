@@ -1,9 +1,5 @@
 pipeline {
     agent any
-    options {
-        buildDiscarder(logRotator(numToKeepStr: '10'))
-        timeout(time: 10, unit: 'MINUTES')
-    }
     triggers {
         pollSCM('H/2 * * * *')
     }
@@ -25,6 +21,20 @@ pipeline {
                 sh 'sleep 2'
                 sh 'docker exec test-$BUILD_NUMBER wget -qO- http://localhost | grep "<h1>"'
                 echo 'SITE OK'
+            }
+        }
+        stage('Деплой') {
+            steps {
+                sh '''
+                    docker rm -f web-prod || true
+                    docker run -d --name web-prod --restart unless-stopped \
+                        -p 8700:80 web-ci:$BUILD_NUMBER
+                    sleep 2
+                    COMMIT=$(git rev-parse --short=8 HEAD)
+                    INFO="deployed-by=Jenkins owner=$OWNER build=$BUILD_NUMBER commit=$COMMIT"
+                    docker exec web-prod sh -c "echo $INFO > /usr/share/nginx/html/info.txt"
+                '''
+                echo 'DEPLOY OK'
             }
         }
     }
